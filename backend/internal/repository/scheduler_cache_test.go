@@ -3,6 +3,7 @@ package repository
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/stretchr/testify/require"
@@ -76,10 +77,14 @@ func TestSchedulerMetadataAccountProjectsUpstreamBillingProbe(t *testing.T) {
 		"last_error":    lastError,
 	}
 	account := service.Account{
-		ID: 42,
+		ID:       42,
+		Platform: service.PlatformOpenAI,
+		Type:     service.AccountTypeAPIKey,
+		Status:   service.StatusActive,
 		Extra: map[string]any{
-			"upstream_billing_probe": probe,
-			"unused_large_field":     "drop-me",
+			service.UpstreamBillingProbeEnabledExtraKey: true,
+			service.UpstreamBillingProbeExtraKey:        probe,
+			"unused_large_field":                        "drop-me",
 		},
 	}
 
@@ -110,6 +115,53 @@ func TestSchedulerMetadataAccountProjectsUpstreamBillingProbe(t *testing.T) {
 	require.Contains(t, string(fullPayload), lastError)
 	require.NotContains(t, string(metaPayload), "last_error")
 	require.Less(t, len(metaPayload)*4, len(fullPayload))
+
+	cached, err := decodeCachedAccountPayload(string(metaPayload))
+	require.NoError(t, err)
+	now := time.Date(2026, 7, 13, 10, 15, 0, 0, time.UTC)
+	rate, ok := service.DynamicUpstreamBillingRate(cached, now)
+	require.True(t, ok)
+	require.InDelta(t, 0.03, rate, 1e-12)
+}
+
+func TestSchedulerMetadataAccountPreservesUpstreamTimeRates(t *testing.T) {
+	account := service.Account{
+		ID:       42,
+		Platform: service.PlatformOpenAI,
+		Type:     service.AccountTypeAPIKey,
+		Status:   service.StatusActive,
+		Extra: map[string]any{
+			service.UpstreamBillingProbeEnabledExtraKey: true,
+			service.UpstreamBillingProbeExtraKey: map[string]any{
+				"status":      service.UpstreamBillingProbeStatusOK,
+				"received_at": "2026-07-13T10:00:00Z",
+				"fresh_until": "2026-07-13T11:00:00Z",
+				"data": map[string]any{
+					"billing_scope":            "token",
+					"resolved_rate_multiplier": 0.3,
+					"peak_rate_enabled":        false,
+					"recharge_rate_enabled":    true,
+					"timezone":                 "Asia/Shanghai",
+					"time_rate_periods": []service.GroupTimeRatePeriod{
+						{Start: "00:00", End: "18:30", RateMultiplier: 2},
+						{Start: "18:30", End: "00:00", RateMultiplier: 4},
+					},
+				},
+			},
+		},
+	}
+	_, metaPayload, err := marshalSchedulerCacheAccount(account)
+	require.NoError(t, err)
+	cached, err := decodeCachedAccountPayload(string(metaPayload))
+	require.NoError(t, err)
+
+	now := time.Date(2026, 7, 13, 10, 15, 0, 0, time.UTC)
+	rate, ok := service.DynamicUpstreamBillingRate(cached, now)
+	require.True(t, ok)
+	require.InDelta(t, 0.6, rate, 1e-12)
+	rate, ok = service.DynamicUpstreamBillingRate(cached, now.Add(15*time.Minute))
+	require.True(t, ok)
+	require.InDelta(t, 1.2, rate, 1e-12)
 }
 
 func TestSchedulerMetadataAccountDropsInvalidUpstreamBillingProbe(t *testing.T) {

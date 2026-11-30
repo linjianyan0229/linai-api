@@ -1578,6 +1578,8 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		service.OpenAIAutoResetCredit7dThresholdExtraKey,
 		service.OpenAIAutoResetCreditStateExtraKey,
 		"model_rate_limits",
+		// Dynamic group pricing requires both the opt-in and a fresh probe snapshot.
+		service.UpstreamBillingProbeEnabledExtraKey,
 		service.UpstreamBillingProbeExtraKey,
 		service.GrokMediaEligibleExtraKey,
 		"grok_billing_snapshot",
@@ -1629,6 +1631,8 @@ func filterSchedulerUpstreamBillingProbe(value any) map[string]any {
 		"peak_start",
 		"peak_end",
 		"peak_rate_multiplier",
+		"time_rate_periods",
+		"recharge_rate_enabled",
 		"timezone",
 	} {
 		if field, exists := data[key]; exists && field != nil {
