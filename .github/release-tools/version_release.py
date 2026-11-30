@@ -46,7 +46,11 @@ def main():
             if not '\n'.join(notes.splitlines()[1:]).strip():
                 raise ValueError(f'release notes have no content: {notes_file.as_posix()}')
             message = f'LinAI API {tag}\n\n{notes}'
-            subprocess.run(['git', '-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com', 'tag', '-a', tag, '-m', message], check=True)
+            subprocess.run([
+                'git', '-c', 'user.name=github-actions[bot]',
+                '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+                'tag', '-a', '--cleanup=verbatim', tag, '-m', message,
+            ], check=True)
             subprocess.run(['git', 'push', 'origin', f'refs/tags/{tag}'], check=True)
         ref = tag
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:

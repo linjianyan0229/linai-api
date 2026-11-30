@@ -39,6 +39,33 @@ class VersionReleaseTest(unittest.TestCase):
         self.assertEqual(run.call_args_list[-1].args[0], ['git', 'push', 'origin', 'refs/tags/v0.3.54'])
         self.assertEqual(Path('output').read_text(), 'ref=v0.3.54\n')
 
+    def test_created_tag_preserves_release_notes_markdown(self):
+        notes_file = Path('.github/release-notes/v0.3.54.md')
+        notes = '## 更新日志\n\n修复已知问题。\n\n### 修复\n\n- 修正测试行为。\n'
+        notes_file.write_text(notes, encoding='utf-8')
+        subprocess.run(['git', 'init', '-q'], check=True)
+        subprocess.run(['git', 'init', '--bare', '-q', 'origin.git'], check=True)
+        subprocess.run(['git', 'remote', 'add', 'origin', 'origin.git'], check=True)
+        subprocess.run([
+            'git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+            'commit', '-q', '--allow-empty', '-m', 'Release source',
+        ], check=True)
+        check_output = subprocess.check_output
+
+        def check_output_without_gh(command, **kwargs):
+            if command[:2] == ['gh', 'api']:
+                return 'v0.3.53\n'
+            return check_output(command, **kwargs)
+
+        with patch.object(subprocess, 'check_output', side_effect=check_output_without_gh):
+            version_release.main()
+
+        tag_notes = subprocess.check_output(
+            ['git', '-C', 'origin.git', 'for-each-ref', '--format=%(contents:body)', 'refs/tags/v0.3.54'],
+            encoding='utf-8',
+        )
+        self.assertEqual(tag_notes.strip(), notes.strip())
+
     def test_new_release_requires_nonempty_versioned_notes(self):
         notes_file = Path('.github/release-notes/v0.3.54.md')
         notes_file.unlink()
