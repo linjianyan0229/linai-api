@@ -19,7 +19,7 @@ func (f searchTestTransport) RoundTrip(req *http.Request) (*http.Response, error
 
 func tavilyTestClient(status int, response string, seen *http.Request, body *[]byte) *http.Client {
 	return &http.Client{Transport: searchTestTransport(func(req *http.Request) (*http.Response, error) {
-		defer req.Body.Close()
+		defer func() { _ = req.Body.Close() }()
 		*seen = *req
 		var err error
 		*body, err = io.ReadAll(req.Body)
