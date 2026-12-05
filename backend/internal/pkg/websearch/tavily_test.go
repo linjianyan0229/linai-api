@@ -3,11 +3,32 @@ package websearch
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+type searchTestTransport func(*http.Request) (*http.Response, error)
+
+func (f searchTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func tavilyTestClient(status int, response string, seen *http.Request, body *[]byte) *http.Client {
+	return &http.Client{Transport: searchTestTransport(func(req *http.Request) (*http.Response, error) {
+		defer req.Body.Close()
+		*seen = *req
+		var err error
+		*body, err = io.ReadAll(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(response))}, nil
+	})}
+}
 
 func TestTavilyProvider_Name(t *testing.T) {
 	p := NewTavilyProvider("key", nil)
@@ -18,7 +39,7 @@ func TestTavilyProvider_Search_SendsBearerAuth(t *testing.T) {
 	var seen http.Request
 	var seenBody []byte
 	resp := `{"results":[{"url":"https://go.dev","title":"Go","content":"Go programming language","score":0.95}]}`
-	p := NewTavilyProvider("tvly-test-key", exaTestClient(http.StatusOK, resp, &seen, &seenBody))
+	p := NewTavilyProvider("tvly-test-key", tavilyTestClient(http.StatusOK, resp, &seen, &seenBody))
 
 	out, err := p.Search(context.Background(), SearchRequest{Query: "golang", MaxResults: 3})
 
@@ -43,7 +64,7 @@ func TestTavilyProvider_Search_SendsBearerAuth(t *testing.T) {
 func TestTavilyProvider_Search_ReportsUpstreamStatus(t *testing.T) {
 	var seen http.Request
 	var seenBody []byte
-	p := NewTavilyProvider("bad-key", exaTestClient(http.StatusUnauthorized, `{"detail":{"error":"Unauthorized"}}`, &seen, &seenBody))
+	p := NewTavilyProvider("bad-key", tavilyTestClient(http.StatusUnauthorized, `{"detail":{"error":"Unauthorized"}}`, &seen, &seenBody))
 
 	_, err := p.Search(context.Background(), SearchRequest{Query: "golang"})
 

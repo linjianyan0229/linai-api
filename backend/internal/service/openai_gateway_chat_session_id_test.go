@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func openAIChatSessionTestAccount(extra map[string]any) *Account {
+	account := forceChatResponsesFallbackAccount()
+	account.Credentials["base_url"] = "http://vllm.internal:8000"
+	maps.Copy(account.Extra, extra)
+	return account
+}
 
 func openAIChatSessionTestContext(path string, apiKeyID int64, header http.Header, body []byte) *gin.Context {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -59,12 +67,12 @@ func openAIChatSessionClientHeader(pairs ...string) http.Header {
 func TestOpenAIChatSessionIDHeaderDisabledKeepsHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	oauth := selfHostedRawChatCompletionsTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: true})
+	oauth := openAIChatSessionTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: true})
 	oauth.Type = AccountTypeOAuth
 	disabled := map[string]*Account{
-		"not opted in":     selfHostedRawChatCompletionsTestAccount(nil),
-		"explicitly false": selfHostedRawChatCompletionsTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: false}),
-		"string value":     selfHostedRawChatCompletionsTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: "true"}),
+		"not opted in":     openAIChatSessionTestAccount(nil),
+		"explicitly false": openAIChatSessionTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: false}),
+		"string value":     openAIChatSessionTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: "true"}),
 		"OAuth account":    oauth,
 	}
 	client := openAIChatSessionClientHeader(
@@ -91,7 +99,7 @@ func TestOpenAIChatSessionIDHeaderDisabledKeepsHeaders(t *testing.T) {
 func TestOpenAIChatSessionIDHeaderStablePerSession(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	account := selfHostedRawChatCompletionsTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: true})
+	account := openAIChatSessionTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: true})
 	client := openAIChatSessionClientHeader("session_id", "conv-1", "X-Session-ID", "client-session")
 	body := `{"model":"deepseek-v4.1-flash"}`
 
@@ -109,7 +117,7 @@ func TestOpenAIChatSessionIDHeaderStablePerSession(t *testing.T) {
 func TestOpenAIChatSessionIDHeaderIsolatesAPIKeys(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	account := selfHostedRawChatCompletionsTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: true})
+	account := openAIChatSessionTestAccount(map[string]any{OpenAIChatSessionIDExtraKey: true})
 	client := openAIChatSessionClientHeader("session_id", "conv-1")
 	body := `{"model":"deepseek-v4.1-flash"}`
 

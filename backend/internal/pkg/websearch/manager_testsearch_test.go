@@ -15,7 +15,7 @@ func hostStatusClient(byHost map[string]struct {
 	status int
 	body   string
 }) *http.Client {
-	return &http.Client{Transport: exaRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+	return &http.Client{Transport: searchTestTransport(func(r *http.Request) (*http.Response, error) {
 		reply := byHost[r.URL.Host]
 		return &http.Response{
 			StatusCode: reply.status,
@@ -28,14 +28,14 @@ func hostStatusClient(byHost map[string]struct {
 func TestManager_TestSearch_ReportsEveryProviderFailure(t *testing.T) {
 	m := NewManager([]ProviderConfig{
 		{Type: ProviderTypeTavily, APIKey: "tvly-bad"},
-		{Type: ProviderTypeExa, APIKey: "exa-bad"},
+		{Type: ProviderTypeBrave, APIKey: "brave-bad"},
 	}, nil)
 	m.clientCache[""] = hostStatusClient(map[string]struct {
 		status int
 		body   string
 	}{
-		"api.tavily.com": {http.StatusUnauthorized, `{"detail":{"error":"Unauthorized: missing or invalid API key."}}`},
-		"api.exa.ai":     {http.StatusPaymentRequired, `{"error":"credits exhausted"}`},
+		"api.tavily.com":       {http.StatusUnauthorized, `{"detail":{"error":"Unauthorized: missing or invalid API key."}}`},
+		"api.search.brave.com": {http.StatusPaymentRequired, `{"error":"credits exhausted"}`},
 	})
 
 	_, _, err := m.TestSearch(context.Background(), SearchRequest{Query: "golang"})
@@ -45,27 +45,27 @@ func TestManager_TestSearch_ReportsEveryProviderFailure(t *testing.T) {
 	require.Contains(t, msg, "all providers failed")
 	require.Contains(t, msg, "tavily: status 401")
 	require.Contains(t, msg, "invalid API key")
-	require.Contains(t, msg, "exa: status 402")
+	require.Contains(t, msg, "brave: status 402")
 	require.Contains(t, msg, "credits exhausted")
 }
 
 func TestManager_TestSearch_FallsThroughToWorkingProvider(t *testing.T) {
 	m := NewManager([]ProviderConfig{
 		{Type: ProviderTypeTavily, APIKey: "tvly-bad"},
-		{Type: ProviderTypeExa, APIKey: "exa-good"},
+		{Type: ProviderTypeBrave, APIKey: "brave-good"},
 	}, nil)
 	m.clientCache[""] = hostStatusClient(map[string]struct {
 		status int
 		body   string
 	}{
-		"api.tavily.com": {http.StatusUnauthorized, `{"detail":{"error":"Unauthorized"}}`},
-		"api.exa.ai":     {http.StatusOK, `{"results":[{"url":"https://go.dev","title":"Go","highlights":["Go"]}]}`},
+		"api.tavily.com":       {http.StatusUnauthorized, `{"detail":{"error":"Unauthorized"}}`},
+		"api.search.brave.com": {http.StatusOK, `{"web":{"results":[{"url":"https://go.dev","title":"Go","description":"Go"}]}}`},
 	})
 
 	resp, provider, err := m.TestSearch(context.Background(), SearchRequest{Query: "golang"})
 
 	require.NoError(t, err)
-	require.Equal(t, ProviderTypeExa, provider)
+	require.Equal(t, ProviderTypeBrave, provider)
 	require.Len(t, resp.Results, 1)
 }
 
